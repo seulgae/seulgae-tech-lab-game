@@ -13,9 +13,8 @@ def normalized_dump(content):
 
 
 def production_schema_dump():
-    return ops.command(['docker', 'exec', ops.DATABASE, 'sh', '-c',
-                        'exec pg_dump --schema-only --schema=lab --no-owner --no-privileges '
-                        '--no-comments -U "$POSTGRES_USER" -d stlab'], capture=True)
+    return ops.database_admin('pg_dump', '--schema-only', '--schema=lab',
+                              '--no-owner', '--no-privileges', '--no-comments')
 
 
 def verify_schema(reference, actual):
