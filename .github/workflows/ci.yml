@@ -59,13 +59,12 @@ jobs:
           DB_USERNAME: test_migrator
           DB_PASSWORD: ci-migrator-only
           POSTGRES_ID: ${{ job.services.postgres.id }}
-          FLYWAY_INIT_SQL: SET ROLE test_owner
         run: |
-          mvn -B -f backend/pom.xml -Dlab.flyway.history-schema=lab_flyway -Dflyway.target=25 flyway:migrate
-          docker exec "$POSTGRES_ID" pg_dump --schema-only --schema=lab --no-owner --no-privileges --no-comments \
+          mvn -B -f backend/pom.xml -Dflyway.target=25 flyway:migrate
+          docker exec "$POSTGRES_ID" pg_dump --schema-only --schema=lab --exclude-table=lab.flyway_schema_history --no-owner --no-privileges --no-comments \
             -U postgres -d research_ci > baseline-v25.sql
           test "$(docker exec -i "$POSTGRES_ID" psql -X -qAt -v ON_ERROR_STOP=1 -U postgres -d research_ci < deploy/baseline-seeds.sql)" = t
-          mvn -B -f backend/pom.xml -Dlab.flyway.history-schema=lab_flyway flyway:migrate flyway:validate
+          mvn -B -f backend/pom.xml flyway:migrate flyway:validate
       - run: mvn -B -f backend/pom.xml verify
         env:
           RECRUITMENT_TEST_DB: 'true'
