@@ -215,7 +215,7 @@ python3 -m unittest discover -s deploy -p 'test_*.py'
 운영 DB는 배포가 자동으로 마이그레이션하지 않습니다. 스키마를 바꿀 때는 세 단계로 나눕니다.
 
 1. **확장 PR**: 새 `V{n}__*.sql`과 도구 버전만 올립니다. CI 릴리스 `db_schema`를 `n-1..n`으로 해서 옛 스키마에서도 배포되게 합니다.
-2. **마이그레이션**: 관리자가 운영 서버에서 `python3 deploy/migrate-prod.py`(백업 후 적용)를 실행합니다.
+2. **마이그레이션** — 신규 운영기에서 배포 프로세스가 Flyway를 실행합니다. 최초 V25 등록 절차는 신규 운영 런북을 참고합니다.
 3. **사용 PR**: 새 스키마를 쓰는 코드(`db_schema` `n..n`)를 머지합니다.
 
 자세한 절차는 [운영 가이드](docs/operations.md)에 있습니다.
@@ -226,6 +226,8 @@ python3 -m unittest discover -s deploy -p 'test_*.py'
 ---
 
 ## 문서
+
+- 신규 운영기 배포와 V25 Baseline은 [신규 운영 런북](docs/production-rebuild.md)을 따릅니다.
 
 | 문서 | 내용 |
 |---|---|
