@@ -26,6 +26,15 @@ SQL
 { printf "%s\n" "SET ROLE stlab_owner;"; cat "$schema_asset"; } | admin -d stlab
 admin -d stlab <<'SQL'
 SQL
+PYTHONPATH=deploy python3 -B - "$postgres_id" <<'PY'
+import sys
+import ops
+
+ops.DATABASE = sys.argv[1]
+assert ops.pg("SELECT current_database() || '|' || current_user;") == 'stlab|postgres'
+schema = ops.database_admin('pg_dump', '--schema-only', '--schema=lab', '--no-owner')
+assert 'CREATE SCHEMA lab;' in schema
+PY
 docker network create stlab-baseline-ci >/dev/null
 docker network connect --alias postgresql stlab-baseline-ci "$postgres_id"
 migrate() {
