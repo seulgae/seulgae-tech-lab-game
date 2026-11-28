@@ -10,7 +10,7 @@
   <groupId>kr.seulgae</groupId>
   <artifactId>tech-lab</artifactId>
   <version>0.0.1-SNAPSHOT</version>
-  <properties><java.version>17</java.version></properties>
+  <properties><java.version>17</java.version><lab.flyway.history-schema>lab</lab.flyway.history-schema></properties>
   <dependencies>
     <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-webmvc</artifactId></dependency>
     <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-websocket</artifactId></dependency>
@@ -37,7 +37,7 @@
       <groupId>org.flywaydb</groupId><artifactId>flyway-maven-plugin</artifactId><version>${flyway.version}</version>
       <configuration>
         <url>${env.DB_URL}</url><user>${env.DB_USERNAME}</user><password>${env.DB_PASSWORD}</password>
-        <defaultSchema>lab</defaultSchema><schemas><schema>lab</schema></schemas>
+        <defaultSchema>${lab.flyway.history-schema}</defaultSchema><schemas><schema>${lab.flyway.history-schema}</schema></schemas>
         <locations><location>filesystem:${project.basedir}/src/main/resources/db/migration</location></locations>
         <createSchemas>false</createSchemas><cleanDisabled>true</cleanDisabled>
         <baselineOnMigrate>false</baselineOnMigrate><validateOnMigrate>true</validateOnMigrate>

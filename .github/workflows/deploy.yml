@@ -14,30 +14,37 @@ jobs:
       github.event.workflow_run.conclusion == 'success' &&
       github.event.workflow_run.head_branch == 'main' &&
       github.event.workflow_run.head_repository.full_name == github.repository &&
-      github.event.workflow_run.event != 'pull_request' &&
+      github.event.workflow_run.event == 'push' &&
       vars.DEPLOY_ENABLED == 'true' &&
-      vars.DEPLOY_TARGET == 'seulgae-home-server' &&
-      vars.DEPLOY_HOST != 'seulgae-server.tailac4b36.ts.net'
+      vars.DEPLOY_TARGET == 'seulgae-lab'
     runs-on: ubuntu-latest
     environment: production
+    permissions:
+      contents: read
+      id-token: write
     steps:
       - uses: tailscale/github-action@v4
         with:
-          authkey: ${{ secrets.TAILSCALE_AUTHKEY }}
+          oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
+          audience: ${{ secrets.TS_AUDIENCE }}
+          tags: tag:stlab-ci
           ping: ${{ vars.DEPLOY_HOST }}
-      - name: Invoke the same no-argument deployment used by operators
+      - name: Deploy the exact validated CI release
         env:
           SSH_PRIVATE_KEY: ${{ secrets.DEPLOY_SSH_PRIVATE_KEY }}
           SSH_KNOWN_HOSTS: ${{ secrets.DEPLOY_SSH_KNOWN_HOSTS }}
           DEPLOY_HOST: ${{ vars.DEPLOY_HOST }}
-          DEPLOY_USER: ${{ vars.DEPLOY_USER }}
+          CI_RUN_ID: ${{ github.event.workflow_run.id }}
+          CI_SHA: ${{ github.event.workflow_run.head_sha }}
         run: |
           set -euo pipefail
+          [[ "$DEPLOY_HOST" =~ ^seulgae-lab\.[a-z0-9.-]+\.ts\.net$ ]]
+          [[ "$CI_RUN_ID" =~ ^[1-9][0-9]*$ && "$CI_SHA" =~ ^[0-9a-f]{40}$ ]]
           umask 077
-          mkdir -p ~/.ssh
-          printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/id_ed25519
-          printf '%s\n' "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
-          [[ "$DEPLOY_HOST" =~ ^[a-zA-Z0-9.-]+$ ]]
-          [[ "$DEPLOY_USER" =~ ^[a-z_][a-z0-9_-]*$ ]]
-          ssh -o BatchMode=yes -o StrictHostKeyChecking=yes "$DEPLOY_USER@$DEPLOY_HOST" \
-            'cd /opt/homeserver/apps/seulgae-tech-lab && ./deploy.sh'
+          key_dir=$(mktemp -d)
+          trap 'rm -f "$key_dir/id_ed25519" "$key_dir/known_hosts"; rmdir "$key_dir"' EXIT
+          printf '%s\n' "$SSH_PRIVATE_KEY" > "$key_dir/id_ed25519"
+          printf '%s\n' "$SSH_KNOWN_HOSTS" > "$key_dir/known_hosts"
+          ssh -T -i "$key_dir/id_ed25519" -o BatchMode=yes -o IdentitiesOnly=yes \
+            -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$key_dir/known_hosts" \
+            "stlab-deploy@$DEPLOY_HOST" "deploy $CI_RUN_ID $CI_SHA"

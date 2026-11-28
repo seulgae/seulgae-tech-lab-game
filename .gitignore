@@ -13,3 +13,5 @@
 **/__pycache__/
 .claude/launch.json
 .aider*
+**/secrets/
+**/*.password

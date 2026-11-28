@@ -1,0 +1,16 @@
+services:
+  backend:
+    environment:
+      LAB_AUTH_KAKAO_CLIENT_ID: ${LAB_AUTH_KAKAO_CLIENT_ID:?Set the Kakao client ID}
+      LAB_AUTH_KAKAO_REDIRECT_URI: ${LAB_AUTH_KAKAO_REDIRECT_URI:?Set the HTTPS Kakao callback}
+      LAB_AUTH_COOKIE_SECURE: "true"
+    secrets:
+      - source: kakao_client_secret
+        target: lab.auth.kakao.client-secret
+      - source: auth_session_secret
+        target: lab.auth.session-secret
+secrets:
+  kakao_client_secret:
+    file: ${STLAB_SECRETS_DIR:?Set the production secrets directory}/kakao-client-secret
+  auth_session_secret:
+    file: ${STLAB_SECRETS_DIR:?Set the production secrets directory}/auth-session-secret

@@ -1,5 +1,5 @@
 services:
   backend:
-    image: ${BACKEND_IMAGE:?Use ./deploy.sh first}
+    image: ${BACKEND_IMAGE:?Set a verified backend image}
   frontend:
-    image: ${FRONTEND_IMAGE:?Use ./deploy.sh first}
+    image: ${FRONTEND_IMAGE:?Set a verified frontend image}
