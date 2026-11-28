@@ -108,7 +108,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: for script in deploy.sh start.sh stop.sh restart.sh status.sh logs.sh rollback.sh deploy/deploy.sh deploy/migration-container.sh deploy/test-migration-container.sh deploy/ssh-deploy-gateway.sh deploy/apply-release.sh; do bash -n "$script"; done
+      - run: for script in deploy.sh start.sh stop.sh restart.sh status.sh logs.sh rollback.sh deploy/deploy.sh deploy/migration-container.sh deploy/test-migration-container.sh deploy/ssh-deploy-gateway.sh deploy/apply-release.sh deploy/bootstrap-prod-host.sh; do bash -n "$script"; done
       - run: python3 -m unittest discover -s deploy -p 'test_*.py' -v
   publish:
     needs: [frontend, backend, operations]

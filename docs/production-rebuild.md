@@ -15,6 +15,8 @@
 | `stlab_migrator.password` | `root:root` | `0400` | 일회용 Flyway 컨테이너 |
 | `kakao-client-secret` / `auth-session-secret` | `root:10001` | `0440` | 운영 인증 활성화 시 사용, 세션 서명 키는 32자 이상 |
 
+승인된 main 코드의 `deploy/bootstrap-prod-host.sh`를 운영기에서 sudo로 실행해 위 초기 설치를 진행할 수 있다. 인자는 Actions의 공개키 파일 경로다. 비밀번호 입력은 서버 터미널에서 진행한다.
+
 운영기에서 익명 GHCR pull이 가능한지 이미지 세 종류 모두 확인한다. private 패키지를 선택하면 전용 읽기 권한으로 운영기 Docker만 로그인한다. Actions의 발행 작업에는 실행 시 GitHub가 부여하는 `GITHUB_TOKEN`을 사용한다.
 
 ## 새 tailnet과 GitHub 설정
@@ -45,4 +47,4 @@
 
 운영 배포의 확인 대상은 성공한 `main` CI의 실행 ID와 커밋 SHA, 앱·마이그레이션 이미지 digest, DB 호환 범위다. `deploy/schema-compatibility.json`은 앱이 실제 검증한 DB 범위다. V26부터는 현재 운영 버전이 새 DB에서도 동작하는 확장 릴리스를 먼저 배포한다. CI PostgreSQL은 운영과 독립적이다.
 
-실패 시 `status.sh`의 transaction을 확인한다. 배포 잠금은 운영기에서만 적용된다. 마이그레이션 단계에서 실패하면 기존 컨테이너를 교체하지 않는다. 변경된 스키마와 호환되는 직전 이미지를 복구할 때는 운영기에서 `sudo ./rollback.sh`를 실행한다. 첫 설치가 중단됐거나 마이그레이션이 부분 적용된 경우에는 현재 DB 버전과 작업 기록을 확인하고 복구 방향을 승인한 뒤 재개한다. 정기 운영 DB 백업과 복원 훈련은 별도 운영 정책으로 정한다.
+실패 시 `status.sh`의 transaction을 확인한다. 배포 잠금은 운영기에서만 적용된다. 마이그레이션 단계에서 실패하면 기존 컨테이너를 교체하지 않는다. 변경된 스키마와 호환되는 직전 이미지를 복구할 때는 운영기에서 `sudo ./rollback.sh`를 실행한다. 첫 설치가 중단됐거나 마이그레이션이 부분 적용된 경우에는 현재 DB 버전과 작업 기록을 확인한 뒤 운영기에서 `sudo ./deploy.sh --resume <run-id> <full-sha>`로 같은 릴리스를 재개한다. 자동화는 재개 모드를 호출하지 않는다. 정기 운영 DB 백업과 복원 훈련은 별도 운영 정책으로 정한다.

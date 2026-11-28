@@ -291,13 +291,23 @@ def main(argv):
     if not argv:
         raise OpsError('Expected an operation')
     action, *args = argv
+    resume = action == 'deploy' and args[:1] == ['--resume']
+    if resume:
+        args = args[1:]
     with locked():
         current = read('current.json')
         transaction = read('transaction.json')
         if action == 'deploy' and len(args) == 2 and args[0].isdigit():
-            if transaction:
-                raise OpsError('An interrupted operation needs administrator review')
+            if bool(transaction) != resume:
+                raise OpsError('An interrupted operation needs review and an explicit --resume, or rollback')
             candidate = select_release(int(args[0]), args[1])
+            if resume:
+                if transaction['candidate'] != candidate:
+                    raise OpsError('Resume requires the exact recorded candidate')
+                current = transaction['previous']
+            elif not current and command(['docker', 'ps', '-aq', '--filter',
+                                           f'label=com.docker.compose.project={PROJECT}'], capture=True):
+                raise OpsError('Existing application containers are unmanaged; inspect before deploying')
             watermark = read('latest-request.json')
             if ((watermark and candidate['run_id'] < watermark)
                     or (current and candidate['run_id'] < current['run_id'])):
