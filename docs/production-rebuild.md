@@ -17,7 +17,7 @@
 
 승인된 main 코드의 `deploy/bootstrap-prod-host.sh`를 운영기에서 sudo로 실행해 위 초기 설치를 진행할 수 있다. 인자는 Actions의 공개키 파일 경로다. 비밀번호 입력은 서버 터미널에서 진행한다.
 
-운영기에서 익명 GHCR pull이 가능한지 이미지 세 종류 모두 확인한다. private 패키지를 선택하면 전용 읽기 권한으로 운영기 Docker만 로그인한다. Actions의 발행 작업에는 실행 시 GitHub가 부여하는 `GITHUB_TOKEN`을 사용한다.
+Flyway는 기존 백엔드 GHCR 패키지에 별도 태그와 digest로 발행한다. 운영기에서 익명 GHCR pull이 가능한지 이미지 세 종류 모두 확인한다. private 패키지를 선택하면 전용 읽기 권한으로 운영기 Docker만 로그인한다. Actions의 발행 작업에는 실행 시 GitHub가 부여하는 `GITHUB_TOKEN`을 사용한다.
 
 ## 새 tailnet과 GitHub 설정
 

@@ -13,7 +13,8 @@ def release(run_id=42, *, minimum=25, maximum=25, target=25):
     return {
         'format': 2, 'repository': ops.REPO, 'run_id': run_id, 'sha': SHA,
         'db_schema': {'min': minimum, 'max': maximum, 'target': target},
-        'images': {name: f'ghcr.io/{ops.REPO}-{name}@sha256:' + 'b' * 64 for name in ops.IMAGES},
+        'images': {name: f'ghcr.io/{ops.REPO}-{package}@sha256:' + 'b' * 64
+                   for name, package in ops.IMAGE_PACKAGES.items()},
     }
 
 

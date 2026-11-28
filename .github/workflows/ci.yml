@@ -159,7 +159,7 @@ jobs:
           context: .
           file: deploy/migration.Dockerfile
           push: true
-          tags: ghcr.io/seulgae/seulgae-tech-lab-migration:${{ github.sha }}
+          tags: ghcr.io/seulgae/seulgae-tech-lab-backend:flyway-${{ github.sha }}
           labels: |
             org.opencontainers.image.source=https://github.com/seulgae/seulgae-tech-lab
             org.opencontainers.image.revision=${{ github.sha }}
@@ -184,11 +184,12 @@ jobs:
           bounds['target'] = max(versions)
           if not 25 <= bounds['min'] <= bounds['target'] <= bounds['max']:
               raise SystemExit('Declared schema range must include the release migration target')
+          packages = dict(backend='backend', frontend='frontend', migration='backend')
           manifest = dict(format=2, repository=os.environ['GITHUB_REPOSITORY'],
                           sha=os.environ['GITHUB_SHA'], run_id=int(os.environ['GITHUB_RUN_ID']),
                           db_schema=bounds,
-                          images={s:'ghcr.io/seulgae/seulgae-tech-lab-'+s+'@'+os.environ[s.upper()+'_DIGEST']
-                                  for s in ('backend','frontend','migration')})
+                          images={s:'ghcr.io/seulgae/seulgae-tech-lab-'+package+'@'+os.environ[s.upper()+'_DIGEST']
+                                  for s, package in packages.items()})
           with open('release.json','w') as f: json.dump(manifest,f,indent=2)
           PY
           gh release create "deploy-run-$GITHUB_RUN_ID" release.json baseline-v25.sql \

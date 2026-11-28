@@ -17,7 +17,8 @@ STATE = APP / 'state'
 REPO = 'seulgae/seulgae-tech-lab'
 PROJECT = 'seulgae-tech-lab'
 SERVICES = ('backend', 'frontend')
-IMAGES = (*SERVICES, 'migration')
+IMAGE_PACKAGES = {'backend': 'backend', 'frontend': 'frontend', 'migration': 'backend'}
+IMAGES = tuple(IMAGE_PACKAGES)
 BASELINE = 25
 DATABASE = 'postgresql'
 NETWORK = 'lab-infra'
@@ -81,9 +82,9 @@ def validate(release, run_id, sha):
             or release.get('format') != 2 or release.get('repository') != REPO
             or release.get('run_id') != run_id or release.get('sha') != sha):
         raise OpsError('Wrong release identity or manifest format')
-    for name in IMAGES:
+    for name, package in IMAGE_PACKAGES.items():
         ref = release.get('images', {}).get(name, '')
-        if not re.fullmatch(rf'ghcr\.io/{REPO}-{name}@sha256:[0-9a-f]{{64}}', ref):
+        if not re.fullmatch(rf'ghcr\.io/{REPO}-{package}@sha256:[0-9a-f]{{64}}', ref):
             raise OpsError(f'Invalid pinned image: {name}')
     bounds = release.get('db_schema', {})
     target = bounds.get('target')
