@@ -1,0 +1,11 @@
+services:
+  backend:
+    environment:
+      LAB_CAPACITY_SSH_HOST: host.docker.internal
+      LAB_CAPACITY_SSH_USER: ${LAB_CAPACITY_SSH_USER:?Set the capacity SSH user}
+      LAB_CAPACITY_SSH_KEY_PATH: /run/capacity/id_ed25519
+      LAB_CAPACITY_SSH_KNOWN_HOSTS_PATH: /run/capacity/known_hosts
+    extra_hosts:
+      - host.docker.internal:host-gateway
+    volumes:
+      - ${STLAB_SECRETS_DIR:?Set the production secrets directory}/capacity:/run/capacity:ro

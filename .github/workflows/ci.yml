@@ -1,9 +1,9 @@
 name: Build and deploy tech lab
 on:
   push:
-    branches: [main, 'codex/**']
+    branches: [main, develop, 'codex/**']
   pull_request:
-    branches: [main]
+    branches: [main, develop]
   workflow_dispatch:
 permissions:
   contents: read
@@ -31,7 +31,7 @@ jobs:
     runs-on: ubuntu-latest
     services:
       postgres:
-        image: postgres:18
+        image: postgres:18.7
         env:
           POSTGRES_DB: research_ci
           POSTGRES_PASSWORD: ci-test-only
@@ -58,7 +58,13 @@ jobs:
           DB_URL: jdbc:postgresql://127.0.0.1:5432/research_ci?currentSchema=lab
           DB_USERNAME: test_migrator
           DB_PASSWORD: ci-migrator-only
-        run: mvn -B -f backend/pom.xml flyway:migrate flyway:validate
+          POSTGRES_ID: ${{ job.services.postgres.id }}
+        run: |
+          mvn -B -f backend/pom.xml -Dflyway.target=25 flyway:migrate
+          docker exec "$POSTGRES_ID" pg_dump --schema-only --schema=lab --exclude-table=lab.flyway_schema_history --no-owner --no-privileges --no-comments \
+            -U postgres -d research_ci > baseline-v25.sql
+          test "$(docker exec -i "$POSTGRES_ID" psql -X -qAt -v ON_ERROR_STOP=1 -U postgres -d research_ci < deploy/baseline-seeds.sql)" = t
+          mvn -B -f backend/pom.xml flyway:migrate flyway:validate
       - run: mvn -B -f backend/pom.xml verify
         env:
           RECRUITMENT_TEST_DB: 'true'
@@ -76,6 +82,15 @@ jobs:
           node backend/tests/research-api.mjs
       - run: docker build -f backend/Dockerfile -t tech-lab-backend:ci .
       - run: docker build -f frontend/Dockerfile -t tech-lab-frontend:ci .
+      - run: docker build -f deploy/migration.Dockerfile -t tech-lab-migration:ci .
+      - name: Verify migration from a prebuilt V25 schema
+        env:
+          POSTGRES_ID: ${{ job.services.postgres.id }}
+        run: bash deploy/test-migration-container.sh "$POSTGRES_ID" baseline-v25.sql
+      - uses: actions/upload-artifact@v4
+        with:
+          name: baseline-v25
+          path: baseline-v25.sql
       - name: Validate nginx config, compression and cache headers
         run: |
           docker run --rm --add-host backend:127.0.0.1 tech-lab-frontend:ci nginx -t
@@ -93,11 +108,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: for script in deploy.sh start.sh stop.sh restart.sh status.sh logs.sh rollback.sh deploy/deploy.sh; do bash -n "$script"; done
+      - run: for script in deploy.sh start.sh stop.sh restart.sh status.sh logs.sh rollback.sh deploy/deploy.sh deploy/migration-container.sh deploy/test-migration-container.sh deploy/ssh-deploy-gateway.sh deploy/apply-release.sh deploy/bootstrap-prod-host.sh; do bash -n "$script"; done
       - run: python3 -m unittest discover -s deploy -p 'test_*.py' -v
   publish:
     needs: [frontend, backend, operations]
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -137,22 +152,47 @@ jobs:
             org.opencontainers.image.revision=${{ github.sha }}
           cache-from: type=gha,scope=tech-lab-frontend
           cache-to: type=gha,mode=max,scope=tech-lab-frontend
+      - name: Publish migration image
+        id: migration
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: deploy/migration.Dockerfile
+          push: true
+          tags: ghcr.io/seulgae/seulgae-tech-lab-backend:flyway-${{ github.sha }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/seulgae/seulgae-tech-lab
+            org.opencontainers.image.revision=${{ github.sha }}
+          cache-from: type=gha,scope=tech-lab-migration
+          cache-to: type=gha,mode=max,scope=tech-lab-migration
+      - uses: actions/download-artifact@v4
+        with:
+          name: baseline-v25
       - name: Publish deployment manifest
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           BACKEND_DIGEST: ${{ steps.backend.outputs.digest }}
           FRONTEND_DIGEST: ${{ steps.frontend.outputs.digest }}
+          MIGRATION_DIGEST: ${{ steps.migration.outputs.digest }}
         run: |
           python3 - <<'PY'
-          import json,os
-          manifest = dict(format=1, repository=os.environ['GITHUB_REPOSITORY'],
+          import json,os,re
+          from pathlib import Path
+          bounds = json.loads(Path('deploy/schema-compatibility.json').read_text())
+          versions = [int(re.fullmatch(r'V(\d+)__.+\.sql', file.name)[1])
+                      for file in Path('backend/src/main/resources/db/migration').glob('V*.sql')]
+          bounds['target'] = max(versions)
+          if not 25 <= bounds['min'] <= bounds['target'] <= bounds['max']:
+              raise SystemExit('Declared schema range must include the release migration target')
+          packages = dict(backend='backend', frontend='frontend', migration='backend')
+          manifest = dict(format=2, repository=os.environ['GITHUB_REPOSITORY'],
                           sha=os.environ['GITHUB_SHA'], run_id=int(os.environ['GITHUB_RUN_ID']),
-                          db_schema=dict(min=25,max=25),
-                          images={s:'ghcr.io/seulgae/seulgae-tech-lab-'+s+'@'+os.environ[s.upper()+'_DIGEST']
-                                  for s in ('backend','frontend')})
+                          db_schema=bounds,
+                          images={s:'ghcr.io/seulgae/seulgae-tech-lab-'+package+'@'+os.environ[s.upper()+'_DIGEST']
+                                  for s, package in packages.items()})
           with open('release.json','w') as f: json.dump(manifest,f,indent=2)
           PY
-          gh release create "deploy-run-$GITHUB_RUN_ID" release.json \
+          gh release create "deploy-run-$GITHUB_RUN_ID" release.json baseline-v25.sql \
             --target "$GITHUB_SHA" --title "Deployable tech lab $GITHUB_SHA" \
-            --notes "Pinned application images from validated main CI. DB schema compatibility: 25..25." \
+            --notes "Pinned application and migration images from validated main CI." \
             --prerelease --latest=false

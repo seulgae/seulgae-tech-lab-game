@@ -1,99 +1,104 @@
 #!/usr/bin/env python3
-"""Explicit production migration up to the latest schema (V25). Never called by deploy/start/rollback.
-
-Supported paths: empty DB or V1-V24 -> V25. A verified pg_dump backup is taken first;
-there is no automatic DB rollback.
-
-Expand-then-use: a schema change first ships in a release whose db_schema range already includes the
-new version (for V25: 24..25), so it deploys on the old schema. This script then migrates while that
-release keeps running, and only afterwards does code that needs the new schema (25..25) get merged.
-"""
-import fcntl
-import os
-from pathlib import Path
-import shutil
-import subprocess
+"""Record the V25 baseline on the production host after verifying the rebuilt database."""
+import difflib
+import re
 import sys
-import tempfile
+
 import ops
 
-LATEST_SCHEMA = 25
+
+def normalized_dump(content):
+    return '\n'.join(line for line in content.splitlines()
+                     if line and not line.startswith(('--', '\\restrict ', '\\unrestrict ')))
 
 
-def migration_plan(version, release, running=None):
-    """Return the target schema, or None when production is already current.
-
-    release: latest main release (source of the migration files); its range must include the target.
-    running: release currently serving production (current.json); when present it must also accept
-    the target, so migrating never breaks the live application.
-    """
-    if version == LATEST_SCHEMA:
-        return None
-    if not 0 <= version < LATEST_SCHEMA:
-        raise ops.OpsError(f'Unsupported production schema V{version}; inspect schema manually')
-    if not release['db_schema']['min'] <= LATEST_SCHEMA <= release['db_schema']['max']:
-        raise ops.OpsError(f'Release does not declare schema V{LATEST_SCHEMA}')
-    if running and not running['db_schema']['min'] <= LATEST_SCHEMA <= running['db_schema']['max']:
-        raise ops.OpsError(f'Running release does not support schema V{LATEST_SCHEMA}; deploy the expand release first')
-    return LATEST_SCHEMA
+def production_schema_dump():
+    return ops.command(['docker', 'exec', ops.DATABASE, 'sh', '-c',
+                        'exec pg_dump --schema-only --schema=lab --no-owner --no-privileges '
+                        '--no-comments -U "$POSTGRES_USER" -d stlab'], capture=True)
 
 
-def main():
-    if len(sys.argv) != 1:
-        raise ops.OpsError('No arguments accepted')
-    os.umask(0o077)
-    ops.STATE.mkdir(parents=True, exist_ok=True)
-    with (ops.STATE / 'operations.lock').open('a') as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        version = ops.schema_version()
-        if version == LATEST_SCHEMA:
-            print(f'Production schema is already V{LATEST_SCHEMA}. No migration performed.')
+def verify_schema(reference, actual):
+    expected = normalized_dump(reference).splitlines()
+    observed = normalized_dump(actual).splitlines()
+    if not expected or expected != observed:
+        difference = list(difflib.unified_diff(expected, observed, n=0))
+        raise ops.OpsError(f'Production lab schema differs from the CI V25 reference ({len(difference)} diff lines); stop before baseline')
+
+
+def verify_roles():
+    result = ops.pg("""
+SELECT current_database() = 'stlab'
+   AND EXISTS (SELECT FROM pg_database d JOIN pg_roles r ON r.oid = d.datdba
+               WHERE d.datname = 'stlab' AND r.rolname = 'stlab_owner')
+   AND (SELECT count(*) FROM pg_roles WHERE rolname = 'stlab_owner' AND NOT rolcanlogin
+          AND NOT rolsuper AND NOT rolcreatedb AND NOT rolcreaterole) = 1
+   AND (SELECT count(*) FROM pg_roles WHERE rolname IN ('stlab_app', 'stlab_migrator')
+          AND rolcanlogin AND NOT rolsuper AND NOT rolcreatedb AND NOT rolcreaterole) = 2
+   AND pg_has_role('stlab_migrator', 'stlab_owner', 'SET')
+   AND NOT pg_has_role('stlab_app', 'stlab_owner', 'MEMBER')
+   AND NOT has_database_privilege('stlab_app', 'stlab', 'CREATE')
+   AND NOT has_schema_privilege('stlab_app', 'lab', 'CREATE')
+   AND NOT has_database_privilege('stlab_app', 'odyssey', 'CONNECT')
+   AND NOT has_database_privilege('stlab_migrator', 'odyssey', 'CONNECT')
+   AND EXISTS (SELECT FROM pg_namespace n JOIN pg_roles r ON r.oid = n.nspowner
+               WHERE n.nspname = 'lab' AND r.rolname = 'stlab_owner')
+   AND NOT EXISTS (
+       SELECT FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+       JOIN pg_roles r ON r.oid = c.relowner
+       WHERE n.nspname = 'lab' AND c.relkind IN ('r','p','S')
+         AND (r.rolname <> 'stlab_owner'
+          OR (c.relkind = 'S' AND NOT (has_sequence_privilege('stlab_app', c.oid, 'USAGE')
+                                  AND has_sequence_privilege('stlab_app', c.oid, 'SELECT')))
+          OR (c.relkind IN ('r','p') AND EXISTS (
+               SELECT FROM unnest(ARRAY['SELECT','INSERT','UPDATE','DELETE']) AS grant_name(privilege)
+               WHERE NOT has_table_privilege('stlab_app', c.oid, grant_name.privilege)
+          )))
+   );
+""")
+    if result != 't':
+        raise ops.OpsError('Production database owner or role permissions do not match the expected configuration')
+
+
+def baseline(run_id, sha):
+    with ops.locked():
+        if ops.read('current.json') or ops.read('transaction.json'):
+            raise ops.OpsError('V25 baseline requires an unmanaged initial deployment')
+        release = ops.select_release(run_id, sha)
+        if release['db_schema']['target'] != ops.BASELINE:
+            raise ops.OpsError('Choose a verified release whose migration target is V25')
+        ops.database_container()
+        ops.check_files(release)
+        verify_roles()
+        if ops.pg("SELECT to_regclass('lab.flyway_schema_history') IS NULL;") != 't':
+            raise ops.OpsError('Unexpected existing History in lab; inspect before any change')
+        reference = ops.release_asset(run_id, 'baseline-v25.sql').decode('utf-8')
+        verify_schema(reference, production_schema_dump())
+        if ops.pg((ops.ROOT / 'deploy/baseline-seeds.sql').read_text()) != 't':
+            raise ops.OpsError('Required V25 reference data is missing')
+        if ops.pg(f"SELECT to_regclass('{ops.SCHEMA}.flyway_schema_history') IS NOT NULL;") == 't':
+            if ops.schema_version() != ops.BASELINE:
+                raise ops.OpsError('Existing production History is beyond V25')
+            print('V25 baseline already recorded and permissions verified')
             return
-        release = ops.select_release()
-        target = migration_plan(version, release, ops.read(ops.STATE / 'current.json'))
-        ops.command(['git', '-C', str(ops.ROOT), 'fetch', '--quiet', 'origin', 'main'])
-        ops.command(['git', '-C', str(ops.ROOT), 'merge-base', '--is-ancestor', release['sha'], 'origin/main'])
-        before = ops.shared_snapshot()
-        backups = ops.STATE / 'backups'
-        backups.mkdir(exist_ok=True)
-        backup = backups / (f'stlab-prod-before-v{target}-' + ops.stamp().replace(':', '-') + '.dump')
-        with backup.open('wb') as f:
-            subprocess.run(['docker', 'exec', 'postgres-postgres-1', 'sh', '-c',
-                            'exec pg_dump -Fc -U "$POSTGRES_USER" -d stlab_prod'], stdout=f, check=True)
-        if backup.stat().st_size == 0:
-            raise ops.OpsError('Backup is empty')
-        with backup.open('rb') as f:
-            subprocess.run(['docker', 'exec', '-i', 'postgres-postgres-1', 'pg_restore', '--list'],
-                           stdin=f, stdout=subprocess.DEVNULL, check=True)
-        with tempfile.TemporaryDirectory(dir=ops.STATE) as directory:
-            directory = Path(directory)
-            archive = directory / 'source.tar'
-            with archive.open('wb') as f:
-                subprocess.run(['git', '-C', str(ops.ROOT), 'archive', release['sha'], 'backend'], stdout=f, check=True)
-            # The archive is generated from the trusted main commit above, not downloaded input.
-            ops.command(['tar', '-xf', str(archive), '-C', str(directory)])
-            cache = ops.STATE / 'maven-cache'
-            cache.mkdir(exist_ok=True)
-            password = ops.STATE.parent / 'prod-migrator-password'
-            if not password.is_file():
-                raise ops.OpsError('Production migration credential file missing')
-            ops.command(['docker', 'run', '--rm', '--network', 'postgres_backend', '--memory', '768m', '--cpus', '1',
-                         '-v', f'{directory}/backend:/work:ro', '-v', f'{cache}:/root/.m2',
-                         '-v', f'{password}:/run/secrets/migration-password:ro',
-                         '-e', 'DB_URL=jdbc:postgresql://postgres-postgres-1:5432/stlab_prod?currentSchema=lab',
-                         '-e', 'DB_USERNAME=stlab_prod_migrator', '-e', 'MAVEN_OPTS=-Xmx512m -XX:ActiveProcessorCount=1',
-                         'maven:3.9-eclipse-temurin-17', 'sh', '-c',
-                         'export DB_PASSWORD="$(cat /run/secrets/migration-password)"; '
-                         f'exec mvn -B -f /work/pom.xml -Dflyway.target={target} flyway:migrate flyway:validate'])
-        if ops.schema_version() != target or ops.shared_snapshot() != before:
-            raise ops.OpsError('Post-migration verification failed; inspect backup and logs, no DB auto-restore')
-        ops.event(f'migrate-prod-v{target}', 'success', sha=release['sha'], backup=str(backup))
-        print(f'Production V{target} applied and validated. Backup: {backup}. No DB rollback performed.')
+        # Keep the metadata outside lab so its table never inherits the application DML defaults.
+        ops.pull(release, ('migration',))
+        ops.pg(f'CREATE SCHEMA IF NOT EXISTS {ops.SCHEMA} AUTHORIZATION stlab_owner;', read_only=False)
+        if ops.pg(f"SELECT nspowner = 'stlab_owner'::regrole AND "
+                  f"NOT has_schema_privilege('stlab_app', oid, 'USAGE,CREATE') "
+                  f"FROM pg_namespace WHERE nspname = '{ops.SCHEMA}';") != 't':
+            raise ops.OpsError('Unexpected Flyway schema ownership or permissions')
+        ops.run_migration(release, 'baseline')
+        ops.run_migration(release, 'deploy')
+        if ops.schema_version() != ops.BASELINE:
+            raise ops.OpsError('V25 baseline verification failed')
+        print('SUCCESS baseline: V25')
 
 
 if __name__ == '__main__':
     try:
-        main()
-    except Exception as error:
-        print(f'ERROR: {error}', file=sys.stderr)
-        sys.exit(1)
+        if len(sys.argv) != 3 or not re.fullmatch(r'[1-9][0-9]*', sys.argv[1]):
+            raise ops.OpsError('Usage: migrate-prod.py <successful main CI run ID> <commit SHA>')
+        baseline(int(sys.argv[1]), sys.argv[2])
+    except (ops.OpsError, OSError, ValueError, KeyError) as error:
+        sys.exit(f'ERROR: {error}')
