@@ -32,7 +32,12 @@ class OpsError(RuntimeError):
 def command(args, *, capture=False, input=None, env=None):
     result = subprocess.run(args, input=input, text=True, capture_output=capture, env=env)
     if result.returncode:
-        raise OpsError(f'Command failed ({result.returncode}): {args[0]} {args[1]}')
+        detail = ''
+        if capture and args[:2] == ['docker', 'exec']:
+            detail = next((line for line in result.stderr.splitlines()
+                           if line.startswith(('psql: error:', 'pg_dump: error:'))), '')
+        suffix = f' — {detail}' if detail else ''
+        raise OpsError(f'Command failed ({result.returncode}): {args[0]} {args[1]}{suffix}')
     return result.stdout.strip() if capture else None
 
 
@@ -187,11 +192,23 @@ def database_container():
         raise OpsError('Unexpected production network subnet')
 
 
+def database_admin(program, *args, input=None):
+    # Open TCP inside the database container using its configured administrator credential.
+    # The credential never leaves the container or appears in a process argument.
+    connect = (
+        'if [ -n "$POSTGRES_PASSWORD_FILE" ]; then '
+        'PGPASSWORD="$(cat "$POSTGRES_PASSWORD_FILE")"; '
+        'else PGPASSWORD="$POSTGRES_PASSWORD"; fi; '
+        'export PGPASSWORD; '
+        'exec "$@" -h 127.0.0.1 -w -U "${POSTGRES_USER:-postgres}" -d stlab'
+    )
+    return command(['docker', 'exec', '-i', DATABASE, 'sh', '-ec', connect,
+                    'stlab-db-admin', program, *args], capture=True, input=input)
+
+
 def pg(sql, *, read_only=True):
     statement = ('BEGIN READ ONLY;\n' if read_only else 'BEGIN;\n') + sql + '\nCOMMIT;\n'
-    return command(['docker', 'exec', '-i', DATABASE, 'sh', '-c',
-                    'exec psql -X -qAt -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d stlab'],
-                   capture=True, input=statement)
+    return database_admin('psql', '-X', '-qAt', '-v', 'ON_ERROR_STOP=1', input=statement)
 
 
 def schema_version():
