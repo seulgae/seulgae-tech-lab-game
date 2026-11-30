@@ -49,7 +49,7 @@ Allowed defaults are exactly:
 - `http://localhost:5188`, `http://127.0.0.1:5188`
 - the existing HTTPS service origin recorded in the project configuration
 
-Production Compose explicitly sets `LAB_MULTIPLAYER_ALLOWED_ORIGINS` to `https://seulgae-home-server.tailac4b36.ts.net,http://127.0.0.1:5188,http://localhost:5188`. These override the Java development defaults above; the old public domain is not allowed in this deployment. The integration tests verify welcome frames for all three allowed origins and HTTP 403 for the old domain, foreign/missing origins, lookalike hosts and wrong schemes/ports. See [safe server updates](operations.md).
+Production Compose reads `LAB_MULTIPLAYER_ALLOWED_ORIGINS` from the production app configuration. The defaults permit `http://127.0.0.1:18082` and `http://localhost:18082`. Add the exact public HTTPS origin when configuring the reverse proxy. See the [operations guide](operations.md).
 
 Override with Spring property `lab.multiplayer.allowed-origins` / environment `LAB_MULTIPLAYER_ALLOWED_ORIGINS` if the actual public URL differs. Use comma-separated exact origins without paths or trailing slashes; wildcards and absent Origin are rejected. Origin checking is not authentication and cannot identify a trusted non-browser client.
 
@@ -57,7 +57,7 @@ Override with Spring property `lab.multiplayer.allowed-origins` / environment `L
 
 ## Local validation without a DB
 
-Backend: `mvn -f backend/pom.xml clean verify`. Tests start a real random-port Tomcat with the production WebSocket classes and an explicitly configured **test-only** research repository. It is not packaged in the application JAR and never reads development/production DB credentials. Tests cover movement normalization/expiry, world/furniture clipping, 2-client movement and entry/exit, new IDs on reconnect, 5-player capacity, names, frame size, rate, replay/coordinate rejection, Origin rejection and existing HTTP read contracts.
+Backend: `mvn -f backend/pom.xml clean verify`. Tests start a real random-port Tomcat with the production WebSocket classes and an explicitly configured **test-only** in-memory repositories. It is not packaged in the application JAR and never reads development/production DB credentials. Tests cover movement normalization/expiry, world/furniture clipping, 2-client movement and entry/exit, new IDs on reconnect, 5-player capacity, names, frame size, rate, replay/coordinate rejection, Origin rejection and existing HTTP read contracts.
 
 Frontend: from `frontend/`, run `npm test`, `npm run lint`, `npm run build`. Tests cover protocol validation, HTTPS/WSS selection, URL construction, membership, heartbeat/input state, reconnection timers and dispose cleanup, alongside existing interaction/API/asset tests.
 
@@ -76,13 +76,13 @@ $env:LAB_DEV_BACKEND_URL = 'http://127.0.0.1:8091'
 npm run dev -- --port 5188 --strictPort
 ```
 
-Open `http://127.0.0.1:5188/` in two independent pages. This fixture serves one clearly labeled local research record through the real HTTP controller/service with a fixed repository. It does not validate live PostgreSQL connectivity. It is exclusively for local validation; do not run it as the deployed backend.
+Open `http://127.0.0.1:5188/` in two independent pages. This fixture runs the real WebSocket and meeting-agenda handlers with in-memory repositories. It does not validate live PostgreSQL connectivity. It is exclusively for local validation; do not run it as the deployed backend.
 
 Browser checks performed: two-player display, A movement visible in B, departure count, refresh/rejoin, automatic reconnect after local backend restart, E-opened research list/detail, panel close, and read-only research fallback when WS alone is rejected. The latter used local port 5190, deliberately outside the allowed Origin list, while HTTP read proxying stayed available. No server access or deployment test is required for these checks.
 
-## User-owned deployment checks
+## Production verification
 
-No production server access, manual deploy, GitHub Actions execution/result monitoring, or production DB operation is part of this task. After deployment, the user should check same-origin WSS through nginx/Tailscale, the exact public Origin, multiple browser engines/networks, long-lived connections, ordinary research reads and reconnect after a real deployment. Local Docker/nginx execution depends on available tools; where Docker/nginx are unavailable, container/proxy runtime verification remains a user/CI check.
+After deployment, check same-origin WSS through the public HTTPS proxy, the exact public Origin, lobby entry and movement across browsers, and reconnect after deployment. See the [operations guide](operations.md).
 
 ## 완료 스텝 이동 프로토콜 v4 (2026-11-16)
 

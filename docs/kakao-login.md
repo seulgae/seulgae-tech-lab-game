@@ -1,11 +1,11 @@
 # 카카오 로그인·회원가입
 
-> 작성: 2026-11-17 · DB 스키마 V3 필요
+> 최초 도입: 2026-11-17. 운영 DB는 V25 Baseline을 사용한다.
 
 ## 동작
 
 - **켜지는 조건**: 카카오 REST API 키, Redirect URI, 세션 서명 비밀값(32자 이상)이 모두 설정돼 있을 때만 로그인이 켜진다. 하나라도 없으면 로그인 버튼이 숨겨지고, 글쓰기는 기존처럼 누구나(수정 키 방식) 할 수 있다.
-- **로그인 범위**: 연구소 둘러보기·이동·채팅은 로그인 없이 그대로다. **회의 안건·연구 아이디어 일지의 작성·수정·삭제만** 로그인이 필요하다.
+- **로그인 범위**: 연구소 둘러보기·이동·채팅은 로그인 없이 그대로다. 회의 안건 쓰기와 회원 전용 기능에는 로그인이 필요하다.
 - **회원가입**: 처음 카카오 로그인하면 회원이 만들어진다. 카카오 닉네임에서 허용하지 않는 문자를 뺀 값을 기본 닉네임으로 쓰고, 돌아오면 닉네임 확인 창이 열린다. 닉네임은 로비 이름표와 같은 규칙(1~16자, 글자·숫자·_·-)이다.
 - **게임 이름표**: 로그인하면 이름표가 회원 닉네임으로 바뀐다(다음 접속부터).
 - **글 소유**:
@@ -56,30 +56,9 @@
 | `lab.auth.session-secret` | `LAB_AUTH_SESSION_SECRET` | **비밀** | 32자 이상 임의 문자열(예: `openssl rand -base64 48`). 바꾸면 모든 로그인이 풀린다 |
 | `lab.auth.cookie-secure` | `LAB_AUTH_COOKIE_SECURE` | 아님 | 기본 `true`. http로 접속하는 로컬 시험에서만 `false` |
 
-- **운영**: 백엔드는 이미 `SPRING_CONFIG_IMPORT=configtree:/run/secrets/`를 쓴다. 비밀 값은 Compose secret의 **target 이름을 속성 이름으로**(예: `lab.auth.session-secret`, `lab.auth.kakao.client-secret`) 마운트하면 그대로 읽힌다. 비밀이 아닌 두 값은 Compose `environment`에 넣는다.
-- **compose.yml**(2026-11-17 반영):
-  - REST API 키와 Redirect URI는 `environment`에 둔다.
-  - 비밀 값 두 개는 Compose secret으로 `/run/secrets/lab.auth.kakao.client-secret`·`/run/secrets/lab.auth.session-secret`에 마운트한다.
-  - `ops.py check`가 두 파일의 존재, 길이(세션 비밀값 32바이트 이상), 권한(컨테이너 UID 10001이 읽을 수 있는지)을 배포 전에 확인한다.
-
-### 운영 비밀 파일 만들기 (머지 전에 서버에서)
-
-main에 머지하면 자동 배포된다. 아래 두 파일이 없으면 배포가 사전 점검에서 멈추므로, **머지하기 전에** 만든다.
-
-```bash
-cd /opt/homeserver/config/seulgae-tech-lab
-umask 077
-# 세션 서명 비밀값: 서버에서 임의로 만든다(바꾸면 모든 로그인이 풀린다).
-openssl rand -base64 48 | tr -d '\n' > auth-session-secret
-# 카카오 클라이언트 시크릿: 콘솔의 "REST API 키 수정 > 클라이언트 시크릿 > 카카오 로그인" 코드를 붙여 넣는다(화면에 보이지 않음).
-read -rs -p 'Kakao client secret: ' secret && printf '%s' "$secret" > kakao-client-secret; unset secret; echo
-# 디렉터리는 0700으로 막혀 있고, 컨테이너(UID 10001)가 읽을 수 있게 파일만 0444로 둔다(prod-app-password와 같은 방식).
-chmod 0444 auth-session-secret kakao-client-secret
-wc -c auth-session-secret kakao-client-secret
-```
-
-`wc -c`로 두 파일 모두 0바이트가 아닌지 확인한다. 세션 비밀값은 64바이트 안팎이다. 비밀 값은 채팅·Git·로그에 남기지 않는다.
-- **로컬**: 위 환경변수를 넣고 백엔드를 실행한 뒤, Vite(5188)로 접속해 "카카오 로그인"을 누른다.
+- 운영기 앱 디렉터리의 `.env`에 `LAB_KAKAO_ENABLED=true`, `LAB_AUTH_KAKAO_CLIENT_ID`, `LAB_AUTH_KAKAO_REDIRECT_URI`를 설정한다.
+- 앱 디렉터리의 `secrets/`에 `kakao-client-secret`과 `auth-session-secret`을 준비한다. 두 파일은 `root:10001`, `0440`이고 세션 서명 비밀값은 32바이트 이상이다. 배포 사전 검사를 통과하면 인증용 Compose 설정이 적용된다. [신규 운영 런북](production-rebuild.md)
+- 로컬에서는 위 환경변수를 백엔드에 설정하고, 등록한 Redirect URI와 같은 주소의 Vite에서 카카오 로그인을 시험한다.
 
 ## 검증
 

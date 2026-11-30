@@ -157,7 +157,7 @@ cd frontend && npm ci && npm run dev
 
 백엔드가 기본 포트 8080이라 `LAB_DEV_BACKEND_URL`은 필요 없습니다. 정리할 때는 `docker rm -f stlab-pg`.
 
-> 카카오 로그인과 관리자 쿼리 콘솔까지 시험하려면 [카카오 로그인 설정](docs/kakao-login.md)의 키와 `LAB_AUTH_SESSION_SECRET`, http 로컬이면 `LAB_AUTH_COOKIE_SECURE=false`를 함께 넣습니다. 관리자실은 회원 등급 3만 들어갑니다. 로컬 DB에서 `UPDATE lab.members SET level = 3 WHERE id = '내 회원 id';`로 올립니다.
+> 카카오 로그인과 관리자 쿼리 콘솔까지 시험하려면 [카카오 로그인 설정](docs/kakao-login.md)의 키와 `LAB_AUTH_SESSION_SECRET`, http 로컬이면 `LAB_AUTH_COOKIE_SECURE=false`를 함께 넣습니다. 관리자실은 회원 등급 3만 들어갑니다. 로컬 DB에서 `UPDATE lab.tb_lab_member SET level = 3 WHERE id = '내 회원 id';`로 올립니다.
 
 ---
 
@@ -187,8 +187,8 @@ python3 -m unittest discover -s deploy -p 'test_*.py'
 
 | 변수 | 기본값 | 설명 |
 |---|---|---|
-| `DB_URL` | `jdbc:postgresql://127.0.0.1:25432/stlab_dev?currentSchema=lab` | DB 주소 |
-| `DB_USERNAME` / `DB_PASSWORD` | `stlab_dev_app` / 없음 | 앱 DB 계정 |
+| `DB_URL` | `jdbc:postgresql://192.168.250.10:5432/stlab?currentSchema=lab` | DB 주소 |
+| `DB_USERNAME` / `DB_PASSWORD` | `stlab_app` / 없음 | 앱 DB 계정 |
 | `LAB_AUTH_KAKAO_CLIENT_ID`, `LAB_AUTH_KAKAO_CLIENT_SECRET`, `LAB_AUTH_KAKAO_REDIRECT_URI`, `LAB_AUTH_SESSION_SECRET` | 없음 | 카카오 로그인. 없으면 로그인이 꺼지고 비회원으로 동작 |
 | `LAB_AUTH_COOKIE_SECURE` | `true` | http 로컬 시험에서만 `false` |
 | `LAB_MULTIPLAYER_ALLOWED_ORIGINS` | localhost 5173·5188 등 | WebSocket을 허용할 Origin |
@@ -205,14 +205,14 @@ python3 -m unittest discover -s deploy -p 'test_*.py'
 **브랜치와 PR**
 - `main`에 직접 커밋하지 않습니다. 기능 브랜치(`feat/…`, `fix/…`, `chore/…`) → PR → CI 통과 → 머지.
 - PR은 항상 `main`을 대상으로 합니다(PR 위에 PR을 쌓지 않습니다).
-- `main`에 머지되면 GitHub Actions가 이미지를 만들어 운영 서버에 자동 배포합니다.
+- `main`에 머지되면 GitHub Actions가 검증된 이미지를 게시합니다. 운영 자동 배포는 `DEPLOY_ENABLED=true`이고 배포 대상이 신규 운영기로 설정되어 있을 때 실행됩니다.
 
 **커밋 메시지**
 - 영어 타입 접두사 + 한국어 내용: `feat: 로비 방명록 추가`, `fix: 띄어쓰기가 안 되던 버그 수정`, `chore: …`, `test: …`, `docs: …`
 
 **DB 스키마 변경 (Expand → Migrate → Use)**
 
-운영 DB는 배포가 자동으로 마이그레이션하지 않습니다. 스키마를 바꿀 때는 세 단계로 나눕니다.
+V25 Baseline은 신규 운영기에 최초 한 번 등록합니다. 이후 스키마 변경은 호환 범위를 선언한 릴리스의 배포 과정에서 적용합니다.
 
 1. **확장 PR**: 새 `V{n}__*.sql`과 도구 버전만 올립니다. CI 릴리스 `db_schema`를 `n-1..n`으로 해서 옛 스키마에서도 배포되게 합니다.
 2. **마이그레이션** — 신규 운영기에서 배포 프로세스가 Flyway를 실행합니다. 최초 V25 등록 절차는 신규 운영 런북을 참고합니다.
@@ -231,7 +231,7 @@ python3 -m unittest discover -s deploy -p 'test_*.py'
 
 | 문서 | 내용 |
 |---|---|
-| [infrastructure.md](docs/infrastructure.md) | 서버 구성, 개발 DB 접속(SSH 터널), IntelliJ 설정 |
+| [infrastructure.md](docs/infrastructure.md) | Windows 개발 스크립트, 개발 DB 직접 접속, IntelliJ 설정 |
 | [operations.md](docs/operations.md) | 배포·롤백·마이그레이션·관리자 쿼리 콘솔 운영 |
 | [rooms.md](docs/rooms.md) | 방 이동과 회의실 전용 멀티플레이 |
 | [multiplayer.md](docs/multiplayer.md), [movement-stability.md](docs/movement-stability.md), [network-latency.md](docs/network-latency.md) | 이동 예측·보정, 지연 진단 |
