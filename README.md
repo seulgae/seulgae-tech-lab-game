@@ -195,6 +195,7 @@ python3 -m unittest discover -s deploy -p 'test_*.py'
 | `LAB_MULTIPLAYER_SINGLE_CONNECTION_PER_ADDRESS` | `false` | `true`면 한 IP에 회의실 연결 하나 |
 | `LAB_WRITE_CLIENT_CAPACITY` | `5` | 한 사람의 짧은 시간 글쓰기 허용량 |
 | `LAB_DEV_BACKEND_URL` (프런트) | `http://127.0.0.1:8080` | Vite 개발 서버가 `/api`·`/ws`를 넘길 백엔드 |
+| `LAB_PUSH_KAFKA_ENABLED` | `false` | 알림 웹 푸시(Outbox → Kafka → FCM). 꺼져 있어도 알림함은 동작. 나머지 `LAB_PUSH_*`는 [알림·웹 푸시](docs/push-notifications.md) |
 
 비밀 값(DB 비밀번호, 카카오 Client Secret, 세션 비밀값)은 저장소에 커밋하지 않습니다. 운영은 Docker secrets로 넣습니다.
 
@@ -238,5 +239,6 @@ V25 Baseline은 신규 운영기에 최초 한 번 등록합니다. 이후 스�
 | [room-interactions.md](docs/room-interactions.md), [room-atmosphere.md](docs/room-atmosphere.md), [room-boards-and-props.md](docs/room-boards-and-props.md) | 방별 상호작용·테마·소품 |
 | [chat.md](docs/chat.md), [server-capacity.md](docs/server-capacity.md) | 채팅, 서버실 랙 용량 조사 |
 | [kakao-login.md](docs/kakao-login.md) | 카카오 로그인 설정 |
+| [push-notifications.md](docs/push-notifications.md) | 알림함·웹 푸시(Outbox·Kafka·FCM) 구조, 관리자 설정, 장애 대응 |
 | [sound.md](docs/sound.md), [pixel-lobby.md](docs/pixel-lobby.md) | 소리 합성, 픽셀 아트 |
 | [dev-log](docs/dev-log/README.md) | 날짜별 개발 로그 |

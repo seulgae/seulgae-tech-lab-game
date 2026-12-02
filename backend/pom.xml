@@ -23,6 +23,10 @@
     <dependency><groupId>org.apache.sshd</groupId><artifactId>sshd-core</artifactId><version>2.16.0</version></dependency>
     <!-- MINA SSHD는 Java 17에서 ed25519 키를 이 라이브러리로 읽는다(없으면 Unsupported key type ssh-ed25519). -->
     <dependency><groupId>net.i2p.crypto</groupId><artifactId>eddsa</artifactId><version>0.3.0</version></dependency>
+    <!-- 알림 웹 푸시: Outbox → Kafka(연구소 전용 토픽) → FCM. 기본 OFF이며 lab.push.kafka.enabled=true일 때만 브로커에 연결한다. -->
+    <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-kafka</artifactId></dependency>
+    <dependency><groupId>com.google.firebase</groupId><artifactId>firebase-admin</artifactId><version>9.12.0</version></dependency>
+    <dependency><groupId>org.springframework.kafka</groupId><artifactId>spring-kafka-test</artifactId><scope>test</scope></dependency>
   </dependencies>
   <build>
   <resources>

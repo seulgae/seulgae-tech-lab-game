@@ -335,6 +335,23 @@ class LobbySocketTest {
     }
 
     /** 개인 기숙사 가구는 회원 전용이다: 비회원은 보기·구매·배치·보관 모두 401. */
+    /** 알림함·기기 등록은 로그인 회원만, 푸시 설정은 누구나(기본 OFF: Kafka·FCM·웹 설정 없음). */
+    @Test void notificationsNeedLoginAndPushIsOffByDefault() throws Exception {
+        String base = "http://127.0.0.1:" + port();
+        for (String path : new String[]{"/api/notifications", "/api/notifications/unread-count", "/api/notifications/settings", "/api/push/devices/count"}) {
+            assertEquals(401, http.send(HttpRequest.newBuilder(URI.create(base + path)).GET().build(), HttpResponse.BodyHandlers.ofString()).statusCode(), path);
+        }
+        for (String path : new String[]{"/api/notifications/test", "/api/notifications/read-all", "/api/push/devices", "/api/push/devices/unregister"}) {
+            var response = http.send(HttpRequest.newBuilder(URI.create(base + path)).header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString("{}")).build(), HttpResponse.BodyHandlers.ofString());
+            assertEquals(401, response.statusCode(), path);
+        }
+        var config = JSON.readTree(http.send(HttpRequest.newBuilder(URI.create(base + "/api/push/config")).GET().build(), HttpResponse.BodyHandlers.ofString()).body());
+        assertEquals(false, config.path("kafkaEnabled").asBoolean());
+        assertEquals(false, config.path("fcmAvailable").asBoolean());
+        assertTrue(config.path("web").isNull());
+    }
+
     @Test void dormFurnitureNeedsLogin() throws Exception {
         String base = "http://127.0.0.1:" + port() + "/api/dorm";
         assertEquals(401, http.send(HttpRequest.newBuilder(URI.create(base)).GET().build(), HttpResponse.BodyHandlers.ofString()).statusCode());

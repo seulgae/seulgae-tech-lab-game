@@ -1,0 +1,24 @@
+/* 헤더 알림 벨과 알림함 창 */
+.auth-bar .notification-bell { position: relative; padding: 5px 9px; font-size: 14px; line-height: 1; }
+.notification-badge {
+  position: absolute; top: -6px; right: -6px; min-width: 16px; padding: 1px 4px; border-radius: 9px;
+  background: #e05a6c; color: #fff; font-size: 10px; font-weight: 700; line-height: 14px; text-align: center;
+}
+.notification-panel { width: min(460px, calc(100vw - 32px)); }
+.notification-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 8px; }
+.notification-message { margin: 6px 0; font-size: 13px; color: #d8bd87; }
+.notification-list { list-style: none; margin: 8px 0; padding: 0; max-height: min(46vh, 360px); overflow-y: auto; border-top: 1px solid #3b5550; }
+.notification-list li { border-bottom: 1px solid #3b5550; }
+.notification-list li > button {
+  display: grid; gap: 3px; width: 100%; padding: 10px 6px; border: 0 !important; background: transparent !important;
+  color: #c9d6d1 !important; text-align: left; font-size: 13px; cursor: pointer;
+}
+.notification-list li > button:hover, .notification-list li > button:focus-visible { background: rgba(216, 189, 135, .08) !important; }
+.notification-list strong { display: flex; align-items: center; gap: 6px; color: #f1f6f4; font-size: 14px; }
+.notification-list .is-read strong { color: #c9d6d1; font-weight: 500; }
+.notification-list time { color: #8fa39b; font-size: 11px; }
+.notification-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #e05a6c; flex: none; }
+.notification-empty { padding: 14px 4px; color: #8fa39b; font-size: 13px; }
+.notification-device { margin-top: 10px; padding-top: 10px; border-top: 1px solid #3b5550; }
+.notification-device h3 { margin: 0 0 4px; font-size: 14px; color: #f1f6f4; }
+.notification-device p { margin: 0; font-size: 12px; line-height: 1.5; color: #c9d6d1; }

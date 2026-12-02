@@ -1,10 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import { LOGIN_URL, NICKNAME_PATTERN, authStore, useAuth } from './authStore'
+import NotificationBell from '../notification/NotificationBell'
+import { disablePushOnThisDevice } from '../notification/pushClient'
 import './auth.css'
 
 /**
  * 헤더의 로그인 영역. 카카오 키가 설정돼 있을 때만 보이며, 로그인하면 닉네임·닉네임 변경·로그아웃을 보여 준다.
- * 처음 로그인(회원가입)으로 돌아오면(?welcome=1) 닉네임 확인 창을 연다.
+ * 처음 로그인(회원가입)으로 돌아오면(?welcome=1) 닉네임 확인 창을 연다. 로그인하면 알림 벨이 보이고,
+ * 로그아웃하면 이 기기의 웹 푸시 등록을 먼저 해제한다(같은 브라우저의 다음 계정에 이전 계정 알림이 가지 않게).
  *
  * @author seulgae
  * @version 1.0, 카카오 로그인 헤더
@@ -31,9 +34,10 @@ export default function AuthBar() {
     <div className="auth-bar">
       {notice && <span className="auth-notice" role="alert">{notice}</span>}
       {auth.member ? <>
+        <NotificationBell key={auth.member.id} />
         <span className="auth-name">{auth.member.nickname} 님</span>
         <button type="button" onClick={() => setEditing(true)}>닉네임</button>
-        <button type="button" onClick={() => { void authStore.logout().then(() => window.location.reload()) }}>로그아웃</button>
+        <button type="button" onClick={() => { void disablePushOnThisDevice().finally(() => authStore.logout().then(() => window.location.reload())) }}>로그아웃</button>
       </> : <a className="auth-kakao" href={LOGIN_URL}>카카오 로그인</a>}
       {editing && auth.member && <NicknameDialog initial={auth.member.nickname} onClose={() => setEditing(false)} />}
     </div>

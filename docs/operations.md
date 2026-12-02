@@ -24,3 +24,9 @@
 - 운영 앱 역할은 `stlab_app`이다. 콘솔에도 해당 역할의 DB 권한이 적용된다.
 - 첫 관리자를 지정할 때는 운영 관리자가 대상 회원을 확인하고 `lab.tb_lab_member`의 `level`을 3으로 변경한다.
 - 콘솔 실행 로그는 `sudo ./logs.sh backend`에서 확인한다. 데이터 변경 전에는 복구 가능한 백업을 준비한다.
+
+## 알림 웹 푸시
+
+- 기본 OFF다(`.env`의 `LAB_PUSH_ENABLED=false`, `LAB_PUSH_KAFKA_ENABLED=false`). 꺼져 있어도 헤더 벨과 알림함은 동작한다.
+- 켜는 순서(Firebase 프로젝트, 공용 Kafka의 `stlab_push` 계정·토픽·ACL, `secrets/`의 세 파일, `.env`), 배포 순서, Outbox·DLT 장애 대응은 [알림·웹 푸시](push-notifications.md)를 따른다.
+- 확인: `curl -fsS http://127.0.0.1:18082/api/push/config`. 실패한 발행은 `lab.tb_lab_outbox_event`의 `status`·`last_error`, 기기별 결과는 `lab.tb_lab_push_delivery`에서 본다.
