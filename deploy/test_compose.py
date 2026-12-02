@@ -9,7 +9,7 @@ import unittest
 
 @unittest.skipUnless(shutil.which('docker'), 'Docker Compose CLI is checked on Ubuntu CI')
 class ComposeTests(unittest.TestCase):
-    def config(self, auth=False):
+    def config(self, auth=False, push=False):
         root = Path(__file__).resolve().parents[1]
         with tempfile.TemporaryDirectory() as directory:
             env = dict(os.environ, STLAB_SECRETS_DIR=directory,
@@ -21,6 +21,9 @@ class ComposeTests(unittest.TestCase):
                     '-f', str(root / 'deploy/compose.release.yml')]
             if auth:
                 args.extend(['-f', str(root / 'deploy/compose.auth.yml')])
+            if push:
+                env.update(LAB_PUSH_KAFKA_ENABLED='true', LAB_PUSH_WEB_PROJECT_ID='stlab-ci')
+                args.extend(['-f', str(root / 'deploy/compose.push.yml')])
             result = subprocess.run([*args, 'config', '--format', 'json'], env=env,
                                     capture_output=True, text=True, check=True)
         return json.loads(result.stdout)
@@ -46,3 +49,14 @@ class ComposeTests(unittest.TestCase):
         self.assertEqual({item['target'] for item in backend['secrets']},
                          {'DB_PASSWORD', 'lab.auth.kakao.client-secret', 'lab.auth.session-secret'})
         self.assertNotIn('LAB_AUTH_SESSION_SECRET', backend['environment'])
+
+    def test_push_overlay_mounts_kafka_and_firebase_files_without_secret_environment_variables(self):
+        backend = self.config(push=True)['services']['backend']
+        env = backend['environment']
+        self.assertEqual(env['LAB_PUSH_KAFKA_ENABLED'], 'true')
+        self.assertEqual(env['LAB_PUSH_KAFKA_USERNAME'], 'stlab_push')
+        self.assertEqual(env['LAB_PUSH_KAFKA_BOOTSTRAP_SERVERS'], 'kafka:29092')
+        self.assertFalse([name for name in env if 'PASSWORD' in name and name != 'DB_USERNAME'])
+        self.assertEqual({item['target'] for item in backend['secrets']},
+                         {'DB_PASSWORD', 'lab.push.kafka.password', 'stlab-kafka-ca.crt', 'stlab-firebase-service-account.json'})
+        self.assertEqual(env['LAB_PUSH_FCM_CREDENTIALS_FILE'], '/run/secrets/stlab-firebase-service-account.json')

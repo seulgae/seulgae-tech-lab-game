@@ -23,3 +23,15 @@ management:
   endpoint:
     health:
       show-details: never
+# 알림 웹 푸시(Outbox → Kafka → FCM). 기본 OFF: 꺼져 있으면 알림함만 동작하고 Outbox를 만들지 않는다(docs/push-notifications.md).
+lab:
+  push:
+    kafka:
+      enabled: ${LAB_PUSH_KAFKA_ENABLED:false}
+      bootstrap-servers: ${LAB_PUSH_KAFKA_BOOTSTRAP_SERVERS:kafka:29092}
+      username: ${LAB_PUSH_KAFKA_USERNAME:}
+      # 비밀번호는 Docker secret(target lab.push.kafka.password)으로만 넣는다(SPRING_CONFIG_IMPORT configtree).
+      ca-file: ${LAB_PUSH_KAFKA_CA_FILE:/run/secrets/stlab-kafka-ca.crt}
+    fcm:
+      # Firebase 서비스 계정 JSON 경로. 비어 있거나 빈 파일이면 FCM 발송을 끈다.
+      credentials-file: ${LAB_PUSH_FCM_CREDENTIALS_FILE:}

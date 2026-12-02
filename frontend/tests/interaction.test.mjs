@@ -10,6 +10,7 @@ import { skyPhase } from '../src/game/rooms/timeOfDay.ts'
 import { LAB_EVENTS } from '../src/features/lab/labEvents.ts'
 import { ROOM_THEMES } from '../src/game/rooms/roomThemes.ts'
 import { crispText } from '../src/game/render/renderScale.ts'
+import { OPEN_NOTIFICATION_PANEL_EVENT, hasPendingPanel, requestPanel, takePendingPanel } from '../src/features/notification/notificationLinks.ts'
 import { closerTarget, isNearObject } from '../src/game/interaction.ts'
 import { PULLS_EVENTS } from '../src/features/pulls/pullsApi.ts'
 import { MOBILE_INPUT } from '../src/game/input/mobileInput.ts'
@@ -102,6 +103,7 @@ function createScene(room = 'lobby', firstDay = false) {
     saveIntroProgress: progress => { state.introProgress = progress },
     PetBot: class { constructor(_scene, _room, _player, options) { state.pets = (state.pets ?? 0) + 1; state.petOptions = options } update() {} destroy() {} },
     COIN_EVENT: 'lab:coin', OPEN_INVENTORY_EVENT: 'lab:open-inventory', FISH_COLORS: {}, inventoryStore: { refresh: async () => {} },
+    OPEN_NOTIFICATION_PANEL_EVENT, hasPendingPanel, takePendingPanel,
     applyRenderZoom: () => { state.zoomApplied = (state.zoomApplied ?? 0) + 1 },
     hasTextInputFocus: () => state.textFocused, closerTarget,
     SPAWN: { x: 400, y: 400 }, MULTIPLAYER_EVENTS, MOBILE_INPUT, LobbyMultiplayer: class {
@@ -624,4 +626,21 @@ test('상호작용 대상: NPC와 의자가 둘 다 범위 안이면 더 가까�
   assert.equal(closerTarget(232, 500, npc, chair).id, 'npc')
   assert.equal(closerTarget(190, 530, undefined, chair).id, 'chair')
   assert.equal(closerTarget(190, 530, npc, undefined).id, 'npc')
+})
+
+test('알림이 부탁한 관리자 신청 창은 다른 창이 닫힌 뒤 한 번만 열고 이동을 잠근다', () => {
+  const { scene, uiEvents, state } = createScene('lobby')
+  uiEvents.emit(LAB_EVENTS.openPanel, 'inventory')
+  scene.panelOpen = true
+  requestPanel('admin-apply')
+  scene.update()
+  assert.equal(state.openPanel, 'inventory', '다른 창이 열려 있으면 기다린다')
+  uiEvents.emit(LAB_EVENTS.closePanel)
+  scene.update()
+  assert.equal(state.openPanel, 'admin-apply')
+  assert.equal(scene.panelOpen, true)
+  assert.equal(hasPendingPanel(), false)
+  state.openPanel = null
+  scene.update()
+  assert.equal(state.openPanel, null, '한 번만 연다')
 })

@@ -1,0 +1,30 @@
+# 알림 웹 푸시(Outbox → 공용 Kafka → FCM). .env의 LAB_PUSH_ENABLED=true일 때만 ops가 이 파일을 겹친다.
+# Kafka 비밀번호·CA·Firebase 서비스 계정 키는 secrets 파일로만 넣는다(환경 변수·이미지·저장소에 두지 않는다).
+# 백엔드는 이미 lab-infra 네트워크(database)에 있어 공용 Kafka(kafka:29092)에 닿는다. 연구소 전용 계정 stlab_push만 쓴다.
+services:
+  backend:
+    environment:
+      LAB_PUSH_KAFKA_ENABLED: ${LAB_PUSH_KAFKA_ENABLED:-false}
+      LAB_PUSH_KAFKA_BOOTSTRAP_SERVERS: ${LAB_PUSH_KAFKA_BOOTSTRAP_SERVERS:-kafka:29092}
+      LAB_PUSH_KAFKA_USERNAME: ${LAB_PUSH_KAFKA_USERNAME:-stlab_push}
+      LAB_PUSH_KAFKA_CA_FILE: /run/secrets/stlab-kafka-ca.crt
+      LAB_PUSH_FCM_CREDENTIALS_FILE: /run/secrets/stlab-firebase-service-account.json
+      LAB_PUSH_WEB_API_KEY: ${LAB_PUSH_WEB_API_KEY:-}
+      LAB_PUSH_WEB_PROJECT_ID: ${LAB_PUSH_WEB_PROJECT_ID:-}
+      LAB_PUSH_WEB_MESSAGING_SENDER_ID: ${LAB_PUSH_WEB_MESSAGING_SENDER_ID:-}
+      LAB_PUSH_WEB_APP_ID: ${LAB_PUSH_WEB_APP_ID:-}
+      LAB_PUSH_WEB_VAPID_KEY: ${LAB_PUSH_WEB_VAPID_KEY:-}
+    secrets:
+      - source: push_kafka_password
+        target: lab.push.kafka.password
+      - source: push_kafka_ca
+        target: stlab-kafka-ca.crt
+      - source: push_firebase_service_account
+        target: stlab-firebase-service-account.json
+secrets:
+  push_kafka_password:
+    file: ${STLAB_SECRETS_DIR:?Set the production secrets directory}/kafka-stlab-push.password
+  push_kafka_ca:
+    file: ${STLAB_SECRETS_DIR:?Set the production secrets directory}/kafka-ca.crt
+  push_firebase_service_account:
+    file: ${STLAB_SECRETS_DIR:?Set the production secrets directory}/firebase-service-account.json

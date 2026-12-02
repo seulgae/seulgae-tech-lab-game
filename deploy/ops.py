@@ -20,6 +20,8 @@ SERVICES = ('backend', 'frontend')
 IMAGE_PACKAGES = {'backend': 'backend', 'frontend': 'frontend', 'migration': 'backend'}
 IMAGES = tuple(IMAGE_PACKAGES)
 BASELINE = 25
+# Overlays added after the V25 baseline; older release SHAs do not contain them.
+OPTIONAL_COMPOSE = ('deploy/compose.push.yml',)
 DATABASE = 'postgresql'
 NETWORK = 'lab-infra'
 SCHEMA = 'lab_flyway'
@@ -124,7 +126,11 @@ def release_config(release):
             source = Path(staging) / 'compose'
             source.mkdir()
             for name in ('compose.yml', 'deploy/compose.release.yml', 'deploy/compose.auth.yml',
-                         'deploy/compose.capacity.yml'):
+                         'deploy/compose.capacity.yml', *OPTIONAL_COMPOSE):
+                if name in OPTIONAL_COMPOSE and subprocess.run(
+                        ['git', '-C', str(ROOT), 'cat-file', '-e', f'{sha}:{name}'], capture_output=True).returncode != 0:
+                    # Releases older than this overlay simply cannot enable it (rollback keeps working).
+                    continue
                 content = command(['git', '-C', str(ROOT), 'show', f'{sha}:{name}'], capture=True)
                 (source / Path(name).name).write_text(content + '\n')
             source.rename(directory)
@@ -147,9 +153,12 @@ def compose(release, *args, capture=False):
     }
     prefix = ['docker', 'compose', '--project-name', PROJECT, '--env-file', str(APP / '.env'),
               '-f', str(directory / 'compose.yml'), '-f', str(directory / 'compose.release.yml')]
-    for key, name in (('LAB_KAKAO_ENABLED', 'auth'), ('LAB_CAPACITY_ENABLED', 'capacity')):
+    for key, name in (('LAB_KAKAO_ENABLED', 'auth'), ('LAB_CAPACITY_ENABLED', 'capacity'), ('LAB_PUSH_ENABLED', 'push')):
         if config_enabled(key):
-            prefix.extend(['-f', str(directory / f'compose.{name}.yml')])
+            overlay = directory / f'compose.{name}.yml'
+            if not overlay.is_file():
+                raise OpsError(f'{key}=true but this release has no compose.{name}.yml')
+            prefix.extend(['-f', str(overlay)])
     return command([*prefix, *args], capture=capture, env=env)
 
 
@@ -160,6 +169,10 @@ def check_files(release):
     filenames = {'stlab_app.password': (0o440, 1), 'stlab_migrator.password': (0o400, 1)}
     if config_enabled('LAB_KAKAO_ENABLED'):
         filenames.update({'kakao-client-secret': (0o440, 1), 'auth-session-secret': (0o440, 32)})
+    if config_enabled('LAB_PUSH_ENABLED'):
+        # Web push: the lab-only Kafka account password, the shared broker CA and this environment's Firebase key.
+        filenames.update({'kafka-stlab-push.password': (0o440, 1), 'kafka-ca.crt': (0o440, 1),
+                          'firebase-service-account.json': (0o440, 2)})
     for name, (mode, minimum) in filenames.items():
         path = secrets / name
         info = path.stat()
@@ -175,7 +188,8 @@ def check_files(release):
     env = backend['environment']
     if (env['DB_USERNAME'] != 'stlab_app' or env['DB_URL'] !=
             'jdbc:postgresql://postgresql:5432/stlab?currentSchema=lab' or 'DB_PASSWORD' in env
-            or backend.get('ports') or any('migrator' in item['source'] for item in backend['secrets'])):
+            or backend.get('ports') or any('migrator' in item['source'] for item in backend['secrets'])
+            or any('PASSWORD' in name for name in env if name.startswith('LAB_PUSH'))):
         raise OpsError('Unsafe backend database settings')
 
 

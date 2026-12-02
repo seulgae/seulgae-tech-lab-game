@@ -28,6 +28,7 @@ import VendingPanel from '../features/inventory/VendingPanel'
 import FoodCartPanel from '../features/inventory/FoodCartPanel'
 import { inventoryStore } from '../features/inventory/inventoryStore'
 import { rulesStore } from '../features/rules/rulesStore'
+import { consumeOpenParam } from '../features/notification/notificationLinks'
 import { SALARY_TICK_MS, tickSalary } from '../features/badge/badgeApi'
 import type { TradeOffer } from '../features/multiplayer/model/protocol'
 import GuestbookPanel from '../features/guestbook/GuestbookPanel'
@@ -142,6 +143,8 @@ export default function GameCanvas({ onRoomChange }: { onRoomChange?: (roomId: R
     void inventoryStore.refresh()
     // 게임 규칙(행동 비용·간식·직급)을 운영 DB에서 받아 둔다. 실패하면 기본값을 쓴다.
     void rulesStore.load()
+    // 웹 푸시를 눌러 새 탭으로 들어왔으면(?open=level) 장면이 준비되는 대로 그 창을 연다.
+    consumeOpenParam()
     // 접속해 있는 동안 1분마다 급여 차례를 확인한다(지급은 서버가 10분에 한 번). 받으면 가방을 다시 읽어 동전이 튀어 오른다.
     const payday = () => {
       if (!authStore.get().member) return

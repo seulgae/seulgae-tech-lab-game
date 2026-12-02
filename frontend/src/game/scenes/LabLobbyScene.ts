@@ -28,6 +28,7 @@ import { FootstepTracker, footstepSound } from '../../audio/soundRules'
 import type { EffectKey } from '../../audio/synth'
 import { skyPhase } from '../rooms/timeOfDay'
 import { COIN_EVENT, OPEN_INVENTORY_EVENT, VITALS_EVENT, inventoryStore, vitalsText } from '../../features/inventory/inventoryStore'
+import { OPEN_NOTIFICATION_PANEL_EVENT, hasPendingPanel, takePendingPanel } from '../../features/notification/notificationLinks'
 import type { GroundItem } from '../../features/multiplayer/model/protocol'
 import { FISH_COLORS } from '../rooms/fishingLogic'
 
@@ -73,6 +74,17 @@ export default class LabLobbyScene extends Phaser.Scene {
   private ground: GroundItem[] = []
   private groundSubscription?: () => void
   private readonly openInventoryFromButton = () => { if (!this.panelOpen && !this.transition) this.openInventory() }
+  /** 알림이 부탁한 창(관리자 신청 등)을 연다. 다른 창이 열려 있거나 방 이동 중이면 기다렸다가 update에서 다시 시도한다. */
+  private readonly openNotificationPanel = () => {
+    if (this.panelOpen || this.transition || !hasPendingPanel()) return
+    const panel = takePendingPanel()
+    if (!panel) return
+    this.panelOpen = true
+    this.interactionHint?.setVisible(false)
+    this.interactionHighlight?.setVisible(false)
+    playSfx('panel-open', { volume: 0.6 })
+    this.uiEvents.emit(LAB_EVENTS.openPanel, panel)
+  }
   /** HP·기력 변화량을 캐릭터 위에 띄운다(줄면 붉게, 늘면 초록). */
   private readonly showVitals = (event: Event) => {
     const change = (event as CustomEvent<{ hp: number; fatigue: number }>).detail
@@ -261,6 +273,7 @@ export default class LabLobbyScene extends Phaser.Scene {
     globalThis.addEventListener?.(COIN_EVENT, this.showCoin)
     globalThis.addEventListener?.(VITALS_EVENT, this.showVitals)
     globalThis.addEventListener?.(OPEN_INVENTORY_EVENT, this.openInventoryFromButton)
+    globalThis.addEventListener?.(OPEN_NOTIFICATION_PANEL_EVENT, this.openNotificationPanel)
     globalThis.document?.addEventListener?.('focusin', this.syncKeyCaptureNow)
     globalThis.document?.addEventListener?.('focusout', this.onFocusChange)
     this.interactionHint = crispText(this, 0, 0, '', {
@@ -289,6 +302,7 @@ export default class LabLobbyScene extends Phaser.Scene {
       globalThis.removeEventListener?.(COIN_EVENT, this.showCoin)
       globalThis.removeEventListener?.(VITALS_EVENT, this.showVitals)
       globalThis.removeEventListener?.(OPEN_INVENTORY_EVENT, this.openInventoryFromButton)
+      globalThis.removeEventListener?.(OPEN_NOTIFICATION_PANEL_EVENT, this.openNotificationPanel)
       globalThis.document?.removeEventListener?.('focusin', this.syncKeyCaptureNow)
       globalThis.document?.removeEventListener?.('focusout', this.onFocusChange)
       this.syncKeyCapture(false)
@@ -318,6 +332,8 @@ export default class LabLobbyScene extends Phaser.Scene {
 
   update(_time = 0, delta = 16.67) {
     if (!this.player) return
+    /* 알림이 부탁한 창이 기다리고 있으면(새 탭 진입·방 이동 중 요청) 지금 열 수 있는지 본다 */
+    if (hasPendingPanel()) this.openNotificationPanel()
 
     const textFocused = hasTextInputFocus()
     this.syncKeyCapture(textFocused)

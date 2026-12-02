@@ -98,7 +98,10 @@ import org.springframework.context.annotation.Import;
     kr.seulgae.techlab.office.desk.service.impl.DeskServiceImpl.class, kr.seulgae.techlab.office.desk.controller.DeskController.class,
     kr.seulgae.techlab.badge.service.impl.BadgeServiceImpl.class, kr.seulgae.techlab.badge.controller.BadgeController.class,
     kr.seulgae.techlab.usemap.domain.UseMapCatalog.class, kr.seulgae.techlab.usemap.domain.UseMapLobby.class, kr.seulgae.techlab.usemap.websocket.UseMapSocketHandler.class,
-    kr.seulgae.techlab.rule.service.GameRules.class, kr.seulgae.techlab.rule.service.VitalsGate.class, kr.seulgae.techlab.rule.controller.RuleController.class})
+    kr.seulgae.techlab.rule.service.GameRules.class, kr.seulgae.techlab.rule.service.VitalsGate.class, kr.seulgae.techlab.rule.controller.RuleController.class,
+    kr.seulgae.techlab.notification.service.impl.NotificationServiceImpl.class, kr.seulgae.techlab.notification.controller.NotificationController.class,
+    kr.seulgae.techlab.push.config.PushSettings.class, kr.seulgae.techlab.push.fcm.PushFcmConfig.class,
+    kr.seulgae.techlab.push.service.impl.PushDeviceServiceImpl.class, kr.seulgae.techlab.push.controller.PushController.class})
 public class LocalLobbyTestApplication {
     private static final OffsetDateTime CREATED_AT = OffsetDateTime.parse("2026-11-15T12:00:00+09:00");
 
@@ -112,6 +115,16 @@ public class LocalLobbyTestApplication {
     /** QA 게시판(DB 없는 로컬 실행) */
     @Bean
     kr.seulgae.techlab.office.qa.repository.QaTicketRepository fixtureQaStore() { return new kr.seulgae.techlab.office.board.InMemoryOfficeBoards.Tickets(); }
+
+    /** 알림함·웹 푸시(DB 없는 로컬 실행, Kafka·FCM은 꺼짐) */
+    @Bean
+    kr.seulgae.techlab.notification.repository.NotificationRepository fixtureNotificationStore() { return new kr.seulgae.techlab.push.support.InMemoryPushStores.Notifications(); }
+
+    @Bean
+    kr.seulgae.techlab.push.repository.OutboxRepository fixtureOutboxStore() { return new kr.seulgae.techlab.push.support.InMemoryPushStores.Outbox(); }
+
+    @Bean
+    kr.seulgae.techlab.push.repository.PushDeviceRepository fixturePushDeviceStore() { return new kr.seulgae.techlab.push.support.InMemoryPushStores.Devices(); }
 
     /** 인벤토리(DB 없는 로컬 실행) */
     @Bean
